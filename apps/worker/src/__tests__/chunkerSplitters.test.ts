@@ -4,8 +4,56 @@ import {
   MarkdownHeaderSplitter,
   RecursiveJsonSplitter,
   splitMarkdownContent,
+  splitPlainText,
   splitPureCode,
 } from "../chunking";
+
+const PROSE = [
+  "The synthesis of ketones via metal homoenolates has not yet been achieved (Scheme 1a).",
+  "To address this challenge, we recently developed an efficient protocol for generating these compounds in water.",
+  "The method was applied to a range of substrates and gave the products in good yield.",
+].join(" ");
+
+describe("prose sentence boundaries", () => {
+  it("keeps a sentence-ending period at the end of its own plain text chunk", async () => {
+    const chunks = await splitPlainText(PROSE, 120, 0);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks[0]?.text.endsWith("(Scheme 1a).")).toBe(true);
+    for (const chunk of chunks) {
+      expect(chunk.text.startsWith(".")).toBe(false);
+      expect(chunk.text).toBe(chunk.text.trim());
+    }
+  });
+
+  it("keeps it in a markdown prose section too", async () => {
+    const markdown = `# Results\n\n${PROSE}`;
+    const chunks = await splitMarkdownContent(markdown, 120);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.text.startsWith(".")).toBe(false);
+      expect(chunk.text).not.toContain(".  ");
+    }
+    expect(chunks.some((chunk) => chunk.text.endsWith("(Scheme 1a)."))).toBe(
+      true,
+    );
+  });
+
+  it("keeps every chunk verbatim in the source so offsets stay exact", async () => {
+    const chunks = await splitPlainText(PROSE, 120, 0);
+    const withOffsets = calculateChunkOffsets(PROSE, chunks);
+
+    expect(
+      withOffsets.every((chunk) => chunk.offsetsApproximate !== true),
+    ).toBe(true);
+    for (const chunk of withOffsets) {
+      expect(
+        PROSE.slice(chunk.chunkStartOffset ?? 0, chunk.chunkEndOffset ?? 0),
+      ).toBe(chunk.text);
+    }
+  });
+});
 
 describe("MarkdownHeaderSplitter", () => {
   const splitter = new MarkdownHeaderSplitter();

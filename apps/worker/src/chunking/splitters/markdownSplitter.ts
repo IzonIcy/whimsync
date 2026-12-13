@@ -1,7 +1,7 @@
-import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { chunk as codeChunk } from "code-chunk";
 import { detectPureCodeLanguage } from "../detectors/languageDetector";
 import { CHUNK_SIZE, type ChunkItem, type HeaderSplitSection } from "../types";
+import { createProseSplitter } from "./proseSplitter";
 
 /**
  * Structural line-by-line state machine for Markdown documents:
@@ -213,11 +213,7 @@ export async function splitMarkdownContent(
   );
   const rawChunks: ChunkItem[] = [];
 
-  const proseSplitter = new RecursiveCharacterTextSplitter({
-    chunkSize: maxChunkSize,
-    chunkOverlap: 0,
-    separators: ["\n\n", "\n", ". ", " ", ""],
-  });
+  const proseSplitter = createProseSplitter(maxChunkSize, 0);
 
   // 4. Process each header section
   for (const section of sections) {
@@ -238,7 +234,7 @@ export async function splitMarkdownContent(
         for (const doc of docs) {
           if (doc.pageContent.trim()) {
             rawChunks.push({
-              text: doc.pageContent,
+              text: doc.pageContent.trim(),
               headingPath: sectionPath,
             });
           }
