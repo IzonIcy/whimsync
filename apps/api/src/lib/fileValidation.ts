@@ -8,14 +8,23 @@ export function getExtension(filename: string): string {
 export async function isTextLike(file: File): Promise<boolean> {
   try {
     const reader = file.stream().getReader();
-    const { value } = await reader.read();
-
-    if (!value) return true;
-
-    if (value.includes(0)) return false;
-
     const decoder = new TextDecoder("utf-8", { fatal: true });
-    decoder.decode(value, { stream: true });
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      if (value.includes(0)) {
+        await reader.cancel();
+        return false;
+      }
+
+      decoder.decode(value, { stream: true });
+    }
+
+    // Flushes the decoder: a final character cut off mid-sequence throws here.
+    decoder.decode();
 
     return true;
   } catch {
