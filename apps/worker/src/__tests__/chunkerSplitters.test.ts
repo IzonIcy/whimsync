@@ -14,6 +14,13 @@ const PROSE = [
   "The method was applied to a range of substrates and gave the products in good yield.",
 ].join(" ");
 
+const OVERLAP_SENTENCES = [
+  "The synthesis of ketones via metal homoenolates has not yet been achieved (Scheme 1a).",
+  "To address this challenge, we developed an efficient protocol in water (Condition 2b).",
+  "The method was applied to a range of substrates and gave the products in good yield.",
+];
+const OVERLAP_PROSE = OVERLAP_SENTENCES.join(" ");
+
 describe("prose sentence boundaries", () => {
   it("keeps a sentence-ending period at the end of its own plain text chunk", async () => {
     const chunks = await splitPlainText(PROSE, 120, 0);
@@ -23,6 +30,28 @@ describe("prose sentence boundaries", () => {
     for (const chunk of chunks) {
       expect(chunk.text.startsWith(".")).toBe(false);
       expect(chunk.text).toBe(chunk.text.trim());
+    }
+  });
+
+  it("keeps sentence boundaries intact with default non-zero chunk overlap", async () => {
+    const chunks = await splitPlainText(OVERLAP_PROSE, 200);
+    const withOffsets = calculateChunkOffsets(OVERLAP_PROSE, chunks);
+
+    expect(chunks.length).toBe(2);
+    expect(chunks[0]?.text.endsWith("(Condition 2b).")).toBe(true);
+    expect(chunks[1]?.text.startsWith(OVERLAP_SENTENCES[1])).toBe(true);
+    expect(
+      withOffsets.every((chunk) => chunk.offsetsApproximate !== true),
+    ).toBe(true);
+    for (const chunk of withOffsets) {
+      expect(chunk.text.startsWith(".")).toBe(false);
+      expect(chunk.text).toBe(chunk.text.trim());
+      expect(
+        OVERLAP_PROSE.slice(
+          chunk.chunkStartOffset ?? 0,
+          chunk.chunkEndOffset ?? 0,
+        ),
+      ).toBe(chunk.text);
     }
   });
 
@@ -38,6 +67,39 @@ describe("prose sentence boundaries", () => {
     expect(chunks.some((chunk) => chunk.text.endsWith("(Scheme 1a)."))).toBe(
       true,
     );
+  });
+
+  it("trims prose and keeps sentence periods around markdown code fences", async () => {
+    const markdown = [
+      "# Results",
+      "",
+      PROSE,
+      "",
+      "```typescript",
+      "export function summarizeResult(score: number): number {",
+      "  return score * 2;",
+      "}",
+      "```",
+      "",
+      PROSE,
+    ].join("\n");
+    const chunks = await splitMarkdownContent(markdown, 120);
+
+    expect(
+      chunks.some(
+        (chunk) =>
+          chunk.text.startsWith("```typescript") &&
+          chunk.text.includes("summarizeResult"),
+      ),
+    ).toBe(true);
+    expect(
+      chunks.filter((chunk) => chunk.text.endsWith("(Scheme 1a).")).length,
+    ).toBe(2);
+    for (const chunk of chunks) {
+      expect(chunk.text.startsWith(".")).toBe(false);
+      expect(chunk.text).not.toContain(".  ");
+      expect(chunk.text).toBe(chunk.text.trim());
+    }
   });
 
   it("keeps every chunk verbatim in the source so offsets stay exact", async () => {
